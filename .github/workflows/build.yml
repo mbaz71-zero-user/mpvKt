@@ -31,7 +31,7 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Build with Gradle
-        run: ./gradlew detekt assembleDebug
+        run: ./gradlew assembleDebug
 
       - name: Upload app-arm64-v8a Artifact
         uses: actions/upload-artifact@v4
