@@ -465,4 +465,260 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
           } else {
             fadeIn(playerControlsEnterAnimationSpec())
           },
-         
+                 exit = if (!reduceMotion) {
+            slideOutHorizontally(playerControlsExitAnimationSpec()) { it } +
+              fadeOut(playerControlsExitAnimationSpec())
+          } else {
+            fadeOut(playerControlsExitAnimationSpec())
+          },
+          modifier = Modifier.constrainAs(topRightControls) {
+            top.linkTo(parent.top, spacing.medium)
+            end.linkTo(parent.end)
+          },
+        ) {
+          val showChaptersButton by playerPreferences.showChaptersButton.collectAsState()
+          TopRightPlayerControls(
+            decoder = decoder,
+            onDecoderClick = playerManager.video::cycleDecoder,
+            onDecoderLongClick = { onOpenSheet(Sheets.Decoders) },
+            isChaptersVisible = showChaptersButton && chapters.isNotEmpty(),
+            onChaptersClick = { onOpenSheet(Sheets.Chapters) },
+            onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
+            onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
+            onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
+            onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
+            onMoreClick = { onOpenSheet(Sheets.More) },
+            onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
+          )
+        }
+        // Bottom right controls
+        val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
+        AnimatedVisibility(
+          controlsShown && !areControlsLocked,
+          enter = if (!reduceMotion) {
+            slideInHorizontally(playerControlsEnterAnimationSpec()) { it } +
+              fadeIn(playerControlsEnterAnimationSpec())
+          } else {
+            fadeIn(playerControlsEnterAnimationSpec())
+          },
+          exit = if (!reduceMotion) {
+            slideOutHorizontally(playerControlsExitAnimationSpec()) { it } +
+              fadeOut(playerControlsExitAnimationSpec())
+          } else {
+            fadeOut(playerControlsExitAnimationSpec())
+          },
+          modifier = Modifier.constrainAs(bottomRightControls) {
+            bottom.linkTo(seekbar.top)
+            end.linkTo(seekbar.end)
+          },
+        ) {
+          val activity = LocalActivity.current!! as PlayerActivity
+          BottomRightPlayerControls(
+            customButton = customButton,
+            customButtonTitle = customButtonTitle,
+            isPipAvailable = activity.isPipSupported,
+            onPipClick = {
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.enterPictureInPictureMode(activity.createPipParams())
+              } else {
+                activity.enterPictureInPictureMode()
+              }
+            },
+            onCustomButtonClick = { customButton?.let(playerManager::runCustomButton) },
+            onCustomButtonLongClick = { customButton?.let { playerManager.runCustomButton(it, longPress = true) } },
+            onAspectClick = {
+              viewModel.changeVideoAspect(
+                when (aspectRatio) {
+                  VideoAspect.Fit -> VideoAspect.Stretch
+                  VideoAspect.Stretch -> VideoAspect.Crop
+                  VideoAspect.Crop -> VideoAspect.Fit
+                },
+              )
+            },
+          )
+        }
+        // Bottom left controls
+        AnimatedVisibility(
+          controlsShown && !areControlsLocked,
+          enter = if (!reduceMotion) {
+            slideInHorizontally(playerControlsEnterAnimationSpec()) { -it } +
+              fadeIn(playerControlsEnterAnimationSpec())
+          } else {
+            fadeIn(playerControlsEnterAnimationSpec())
+          },
+          exit = if (!reduceMotion) {
+            slideOutHorizontally(playerControlsExitAnimationSpec()) { -it } +
+              fadeOut(playerControlsExitAnimationSpec())
+          } else {
+            fadeOut(playerControlsExitAnimationSpec())
+          },
+          modifier = Modifier.constrainAs(bottomLeftControls) {
+            bottom.linkTo(seekbar.top)
+            start.linkTo(seekbar.start)
+            width = Dimension.fillToConstraints
+            end.linkTo(bottomRightControls.start)
+          },
+        ) {
+          val showChapterIndicator by playerPreferences.currentChaptersIndicator.collectAsState()
+          BottomLeftPlayerControls(
+            playbackSpeed = playbackSpeed,
+            showChapterIndicator = showChapterIndicator,
+            currentChapter = chapters.getOrNull(currentChapter),
+            onLockControls = viewModel::lockControls,
+            onCycleRotation = viewModel::cycleScreenRotations,
+            onPlaybackSpeedChange = {
+              playback.setSpeed(it)
+              playback.setDefaultSpeed(it)
+            },
+            onOpenSheet = onOpenSheet,
+          )
+        }
+      }
+    }
+    PlayerSheetsHost(viewModel, chapters, currentChapter, decoder, playbackSpeed, onOpenSheet, onOpenPanel)
+    PlayerPanelsHost(viewModel, onOpenPanel)
+  }
+}
+
+@Composable
+@Suppress("ViewModelForwarding")
+private fun PlayerSheetsHost(
+  viewModel: PlayerViewModel,
+  chapters: ImmutableList<Segment>,
+  currentChapter: Int,
+  decoder: Decoder,
+  playbackSpeed: Float,
+  onOpenSheet: (Sheets) -> Unit,
+  onOpenPanel: (Panels) -> Unit,
+) {
+  val playerPreferences = App.graph.playerPreferences
+  val playerManager = viewModel.playerManager
+  val sheetShown by viewModel.sheetShown.collectAsState()
+  val subtitles by playerManager.tracks.subtitles.collectAsState()
+  val audioTracks by playerManager.tracks.audio.collectAsState()
+  val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
+  val speedPresets by playerPreferences.speedPresets.collectAsState()
+  val backgroundPlayback by playerPreferences.automaticBackgroundPlayback.collectAsState()
+  val statisticsPage by playerManager.video.statisticsPage.collectAsState()
+  val audioChannels by playerManager.audio.channels.collectAsState()
+  val pitchCorrection by playerManager.audio.pitchCorrection.collectAsState()
+  val customButtons by viewModel.customButtons.collectAsState()
+
+  PlayerSheets(
+    sheetShown = sheetShown,
+    subtitles = subtitles,
+    onAddSubtitle = playerManager.tracks::addSubtitle,
+    onSelectSubtitle = playerManager.tracks::selectSubtitle,
+    audioTracks = audioTracks,
+    onAddAudio = playerManager.tracks::addAudio,
+    onSelectAudio = { playerManager.tracks.toggleAudio(it.id) },
+    chapter = chapters.getOrNull(currentChapter),
+    chapters = chapters,
+    onSeekToChapter = playerManager.playback::seekToChapter,
+    decoder = decoder,
+    onUpdateDecoder = playerManager.video::setDecoder,
+    speed = playbackSpeed,
+    onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
+    onMakeDefaultSpeed = { playerManager.playback.setDefaultSpeed(it.toFixed(2)) },
+    onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
+    onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
+    onResetSpeedPresets = playerPreferences.speedPresets::delete,
+    speedPresets = speedPresets.map { it.toFloat() }.sorted(),
+    onResetDefaultSpeed = playerManager.playback::resetSpeed,
+    backgroundPlayback = backgroundPlayback,
+    statisticsPage = statisticsPage,
+    audioChannels = audioChannels,
+    sleepTimerTimeRemaining = sleepTimerTimeRemaining,
+    onStartSleepTimer = playerManager.playback::startSleepTimer,
+    onBackgroundPlaybackChange = playerPreferences.automaticBackgroundPlayback::set,
+    onStatisticsPageChange = playerManager.video::setStatisticsPage,
+    onAudioChannelsChange = playerManager.audio::setChannels,
+    onCustomButtonClick = playerManager::runCustomButton,
+    onCustomButtonLongClick = { playerManager.runCustomButton(it, longPress = true) },
+    buttons = customButtons.getButtons().toImmutableList(),
+    onOpenPanel = onOpenPanel,
+    onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
+    pitchCorrection = pitchCorrection,
+    onDismissRequest = { onOpenSheet(Sheets.None) },
+  )
+}
+
+@Composable
+@Suppress("ViewModelForwarding")
+private fun PlayerPanelsHost(viewModel: PlayerViewModel, onOpenPanel: (Panels) -> Unit) {
+  val subtitles = viewModel.playerManager.subtitles
+  val audio = viewModel.playerManager.audio
+  val video = viewModel.playerManager.video
+  val panel by viewModel.panelShown.collectAsState()
+  var subtitleColorType by remember { mutableStateOf(SubColorType.Text) }
+  val currentSubtitleColor by subtitles.colors.getValue(subtitleColorType).collectAsState()
+  val debandSettings = video.debandSettings.mapValues { it.value.collectAsState().value }
+  val filterValues = video.filters.mapValues { it.value.collectAsState().value }
+
+  PlayerPanels(
+    panelShown = panel,
+    onDismissRequest = { onOpenPanel(Panels.None) },
+    isBold = subtitles.bold.collectAsState().value,
+    isItalic = subtitles.italic.collectAsState().value,
+    subJustify = subtitles.justification.collectAsState().value,
+    subFont = subtitles.font.collectAsState().value,
+    subFontSize = subtitles.fontSize.collectAsState().value,
+    subBorderStyle = subtitles.borderStyle.collectAsState().value,
+    subBorderSize = subtitles.borderSize.collectAsState().value,
+    subShadowOffset = subtitles.shadowOffset.collectAsState().value,
+    subColor = subtitleColorType,
+    currentSubtitleColor = currentSubtitleColor,
+    overrideAssSubs = subtitles.overrideAss.collectAsState().value,
+    subScale = subtitles.scale.collectAsState().value,
+    subPos = subtitles.position.collectAsState().value,
+    onSubBoldChange = subtitles::setBold,
+    onSubItalicChange = subtitles::setItalic,
+    onSubJustifyChange = subtitles::setJustification,
+    onSubFontChange = subtitles::setFont,
+    onSubFontSizeChange = subtitles::setFontSize,
+    onSubBorderStyleChange = subtitles::setBorderStyle,
+    onSubBorderSizeChange = subtitles::setBorderSize,
+    onSubShadowOffsetChange = subtitles::setShadowOffset,
+    onSubColorChange = { subtitles.setColor(subtitleColorType, it) },
+    onOverrideAssSubsChange = subtitles::setOverrideAss,
+    onSubScaleChange = subtitles::setScale,
+    onSubPosChange = subtitles::setPosition,
+    onSubColorTypeChange = { subtitleColorType = it },
+    onSubColorReset = { subtitles.resetColor(subtitleColorType) },
+    onSubtitleSettingsReset = subtitles::resetTypography,
+    onSubtitleMiscReset = subtitles::resetMisc,
+    subDelayMsPrimary = subtitles.delayMs.collectAsState().value,
+    subDelayMsSecondary = subtitles.secondaryDelayMs.collectAsState().value,
+    subSpeed = subtitles.speed.collectAsState().value,
+    onSubDelayPrimaryChange = subtitles::setDelay,
+    onSubDelaySecondaryChange = subtitles::setSecondaryDelay,
+    onSubSpeedChange = subtitles::setSpeed,
+    onSubDelayApply = subtitles::saveDelaysAsDefault,
+    onSubDelayReset = subtitles::resetTiming,
+    audioDelayMs = audio.delayMs.collectAsState().value,
+    onAudioDelayChange = audio::setDelay,
+    onAudioDelayApply = audio::saveDelayAsDefault,
+    onAudioDelayReset = audio::resetDelay,
+    onDebandChange = video::setDebanding,
+    onDebandReset = video::resetDebanding,
+    onDebandSettingsChange = video::setDebandSetting,
+    onVideoFilterChange = video::setFilter,
+    onFilterReset = video::resetFilters,
+    deband = video.debanding.collectAsState().value,
+    isGpuNextEnabled = video.isGpuNext.collectAsState().value,
+    filterValue = { filterValues[it] ?: 0 },
+    debandSettings = { debandSettings[it] ?: 0 },
+    modifier = Modifier,
+  )
+}
+
+fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> = tween(
+  durationMillis = 300,
+  easing = FastOutSlowInEasing,
+)
+
+fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
+  durationMillis = 100,
+  easing = LinearOutSlowInEasing,
+)
+
