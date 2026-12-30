@@ -122,6 +122,7 @@ private enum class StickyPillAction { NONE, REWIND_10, FAST_2X, FORWARD_10 }
 fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier: Modifier = Modifier) {
   val spacing = MaterialTheme.spacing
   val playerPreferences = App.graph.playerPreferences
+  val audioPreferences = App.graph.audioPreferences
   val playerManager = viewModel.playerManager
   val playback = playerManager.playback
   val interactionSource = remember { MutableInteractionSource() }
@@ -147,8 +148,8 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
   val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
   val chapters by playback.chapters.collectAsState()
   val aspectRatio by playerPreferences.videoAspect.collectAsState()
+  val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
 
-  // State khusus Pil Merah Sticky Inline (-10 | 2X » | +10)
   val scope = rememberCoroutineScope()
   var stickyPillSeekbarVisible by remember { mutableStateOf(false) }
   var activePillAction by remember { mutableStateOf(StickyPillAction.NONE) }
@@ -162,30 +163,24 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
       activePillAction = action
       stickyPillSeekbarVisible = true
 
-      // 1. Zoom in label di dalam pil merah seekbar (120ms)
       pillLabelScale.snapTo(0.72f)
       pillLabelAlpha.snapTo(0f)
       launch { pillLabelAlpha.animateTo(1f, tween(90)) }
       pillLabelScale.animateTo(1.08f, tween(120, easing = FastOutSlowInEasing))
       pillLabelScale.animateTo(1.0f, tween(60))
 
-      // Tahan terbaca sejenak (320ms)
       delay(320)
 
-      // 2. Fade out label -> pil kembali merah polos (200ms)
       pillLabelAlpha.animateTo(0f, tween(200))
       activePillAction = StickyPillAction.NONE
 
-      // 3. Jeda sepersekian detik agar terasa sticky di garis seekbar (260ms)
       delay(260)
 
-      // 4. Garis seekbar lurus ikut menghilang bersih (walau long-press masih ditahan)
       stickyPillSeekbarVisible = false
       viewModel.hideSeekBar()
     }
   }
 
-  // Picu pil sticky saat double-tap -10 / +10 dari GestureHandler
   LaunchedEffect(doubleTapSeekAmount) {
     if (doubleTapSeekAmount != 0 && !areControlsLocked) {
       triggerStickyPillSequence(
@@ -194,16 +189,13 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
     }
   }
 
-  // Picu pil sticky saat long-press 2X aktif
-  val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
   val isFastForwarding = multipleSpeedGesture > 0f && playbackSpeed >= (multipleSpeedGesture - 0.05f)
-
   LaunchedEffect(isFastForwarding) {
-    if (isFastForwarding && !areControlsLocczked) {
+    if (isFastForwarding && !areControlsLocked) {
       triggerStickyPillSequence(StickyPillAction.FAST_2X)
     }
   }
-  val onOpenSheet: (Sheets) -> Unit = {
+    val onOpenSheet: (Sheets) -> Unit = {
     viewModel.sheetShown.update { _ -> it }
     if (it == Sheets.None) {
       viewModel.showControls()
@@ -240,8 +232,6 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
     label = "controls_transparent_overlay",
   )
 
-  // GestureHandler tetap aktif untuk tap, double-tap, long-press 2x, brightness & volume
-  // DoubleTapToSeekOvals & MultipleSpeedPlayerUpdate dihapus agar layar bersih dari teks melayang
   GestureHandler(
     viewModel = viewModel,
     interactionSource = interactionSource,
@@ -284,6 +274,7 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
         val mpvVolume by playerManager.audio.mpvVolume.collectAsState()
         val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
         val reduceMotion by playerPreferences.reduceMotion.collectAsState()
+        val volumeBoostingCap = audioPreferences.volumeBoostCap.get()
 
         LaunchedEffect(volume, mpvVolume, isVolumeSliderShown) {
           delay(2000)
@@ -349,7 +340,14 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             top.linkTo(parent.top)
             bottom.linkTo(parent.bottom)
           },
-        ) { VolumeSlider(volume, mpvVolume) }
+        ) {
+          VolumeSlider(
+            volume = volume,
+            mpvVolume = mpvVolume,
+            range = 0..viewModel.maxVolume,
+            boostRange = if (volumeBoostingCap > 0) 100..(100 + volumeBoostingCap) else null,
+          )
+        }
 
         AnimatedVisibility(
           controlsShown && areControlsLocked,
@@ -366,7 +364,7 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
           )
         }
 
-        // Kontrol Tengah: Prev, Play/Pause, Next Modern Minimalis (seperti YouTube) + Indikator Loading/Gesture
+        // Kontrol Tengah: Prev, Play/Pause, Next Modern Minimalis
         AnimatedVisibility(
           visible = (controlsShown && !areControlsLocked) || gestureSeekAmount != null || pausedForCache,
           enter = fadeIn(playerControlsEnterAnimationSpec()),
@@ -412,7 +410,11 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
                   sizeDp = 38,
                   onClick = {
                     resetControls = !resetControls
-                    playerManager.playlist.previous()
+                    if (chapters.isNotEmpty() && currentChapter > 0) {
+                      playback.seekToChapter(currentChapter - 1)
+                    } else {
+                      viewModel.seekTo(0, precise = false)
+                    }
                   },
                 ) {
                   Icon(
@@ -440,7 +442,11 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
                   sizeDp = 38,
                   onClick = {
                     resetControls = !resetControls
-                    playerManager.playlist.next()
+                    if (chapters.isNotEmpty() && currentChapter < chapters.lastIndex) {
+                      playback.seekToChapter(currentChapter + 1)
+                    } else {
+                      viewModel.seekTo(duration, precise = false)
+                    }
                   },
                 ) {
                   Icon(
@@ -923,3 +929,6 @@ fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
   durationMillis = 100,
   easing = LinearOutSlowInEasing,
 )
+
+
+  
