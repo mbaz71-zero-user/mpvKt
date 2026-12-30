@@ -195,9 +195,11 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
   }
 
   // Picu pil sticky saat long-press 2X aktif
-  val isFastForwarding = playbackSpeed >= 1.95f
+  val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
+  val isFastForwarding = multipleSpeedGesture > 0f && playbackSpeed >= (multipleSpeedGesture - 0.05f)
+
   LaunchedEffect(isFastForwarding) {
-    if (isFastForwarding && !areControlsLocked) {
+    if (isFastForwarding && !areControlsLocczked) {
       triggerStickyPillSequence(StickyPillAction.FAST_2X)
     }
   }
