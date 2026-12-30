@@ -1,54 +1,33 @@
 package live.mehiz.mpvkt.ui.player.controls
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeGestures
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.LocalRippleConfiguration
-import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import live.mehiz.mpvkt.App
-import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.preferences.preference.collectAsState
-import live.mehiz.mpvkt.presentation.components.LeftSideOvalShape
-import live.mehiz.mpvkt.presentation.components.RightSideOvalShape
 import live.mehiz.mpvkt.ui.player.Panels
 import live.mehiz.mpvkt.ui.player.PlayerUpdates
 import live.mehiz.mpvkt.ui.player.PlayerViewModel
-import live.mehiz.mpvkt.ui.player.controls.components.DoubleTapSeekTriangles
-import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
 
 @Suppress("CyclomaticComplexMethod", "MultipleEmitters")
 @Composable
@@ -69,14 +48,18 @@ fun GestureHandler(
   val seekAmount by viewModel.doubleTapSeekAmount.collectAsState()
   val isSeekingForwards by viewModel.isSeekingForwards.collectAsState()
   var isDoubleTapSeeking by remember { mutableStateOf(false) }
+
+  // Reset state double-tap setelah siklus animasi pil merah sticky (~900ms) selesai
   LaunchedEffect(seekAmount) {
-    delay(800)
-    isDoubleTapSeeking = false
-    viewModel.updateSeekAmount(0)
-    viewModel.updateSeekText(null)
-    delay(100)
-    viewModel.hideSeekBar()
+    if (seekAmount != 0) {
+      delay(900)
+      isDoubleTapSeeking = false
+      viewModel.updateSeekAmount(0)
+      viewModel.updateSeekText(null)
+      viewModel.hideSeekBar()
+    }
   }
+
   val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
   val brightnessGesture = playerPreferences.brightnessGesture.get()
   val volumeGesture by playerPreferences.volumeGesture.collectAsState()
@@ -90,13 +73,20 @@ fun GestureHandler(
   val currentBrightness by viewModel.currentBrightness.collectAsState()
   val volumeBoostingCap = audioPreferences.volumeBoostCap.get()
   val haptics = LocalHapticFeedback.current
+
   Box(
     modifier = modifier
       .fillMaxSize()
       .windowInsetsPadding(WindowInsets.safeGestures)
-      .pointerInput(Unit) {
+      .pointerInput(controlsShown, areControlsLocked) {
         detectTapGestures(
+          // One-click gaya YouTube: langsung play/pause + tampilkan/sembunyikan tombol tengah
           onTap = {
+            if (areControlsLocked) {
+              if (controlsShown) viewModel.hideControls() else viewModel.showControls()
+              return@detectTapGestures
+            }
+            viewModel.pauseUnpause()
             if (controlsShown) viewModel.hideControls() else viewModel.showControls()
           },
           onDoubleTap = {
@@ -142,13 +132,13 @@ fun GestureHandler(
             }
             interactionSource.emit(PressInteraction.Release(press))
           },
+          // Long-press: aktifkan kecepatan 2x tanpa popup melayang (ditangani pil sticky di seekbar)
           onLongPress = {
             if (multipleSpeedGesture == 0f || areControlsLocked) return@detectTapGestures
             if (!isLongPressing && !playback.paused.value) {
               haptics.performHapticFeedback(HapticFeedbackType.LongPress)
               isLongPressing = true
               playback.holdSpeed(multipleSpeedGesture)
-              viewModel.playerUpdate.update { PlayerUpdates.MultipleSpeed }
             }
           },
         )
@@ -266,7 +256,6 @@ fun GestureHandler(
 
             brightnessGesture -> changeBrightness()
 
-            // it's not always true, AS is drunk
             volumeGesture -> changeVolume()
 
             else -> {}
@@ -274,57 +263,6 @@ fun GestureHandler(
         }
       },
   )
-}
-
-@Composable
-fun DoubleTapToSeekOvals(
-  amount: Int,
-  text: String?,
-  showOvals: Boolean,
-  showSeekIcon: Boolean,
-  showSeekTime: Boolean,
-  interactionSource: MutableInteractionSource,
-  modifier: Modifier = Modifier,
-) {
-  val alpha by animateFloatAsState(if (amount == 0) 0f else 0.2f, label = "double_tap_animation_alpha")
-  Box(
-    modifier = modifier.fillMaxSize(),
-    contentAlignment = if (amount > 0) Alignment.CenterEnd else Alignment.CenterStart,
-  ) {
-    CompositionLocalProvider(
-      LocalRippleConfiguration provides playerRippleConfiguration,
-    ) {
-      if (amount != 0) {
-        Box(
-          modifier = Modifier
-            .fillMaxHeight()
-            .fillMaxWidth(0.4f), // 2 fifths
-          contentAlignment = Alignment.Center,
-        ) {
-          if (showOvals) {
-            Box(
-              modifier = Modifier
-                .fillMaxSize()
-                .clip(if (amount > 0) RightSideOvalShape else LeftSideOvalShape)
-                .background(Color.White.copy(alpha))
-                .indication(interactionSource, ripple()),
-            )
-          }
-          if (showSeekIcon || showSeekTime) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              DoubleTapSeekTriangles(isForward = amount > 0)
-              Text(
-                text = text ?: pluralStringResource(R.plurals.seconds, amount, amount),
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
-                color = Color.White,
-              )
-            }
-          }
-        }
-      }
-    }
-  }
 }
 
 fun calculateNewVerticalGestureValue(originalValue: Int, startingY: Float, newY: Float, sensitivity: Float): Int =
