@@ -2,51 +2,74 @@ package live.mehiz.mpvkt.ui.player.controls
 
 import android.os.Build
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +89,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +97,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -100,10 +125,8 @@ import live.mehiz.mpvkt.ui.player.PlayerActivity
 import live.mehiz.mpvkt.ui.player.PlayerViewModel
 import live.mehiz.mpvkt.ui.player.Sheets
 import live.mehiz.mpvkt.ui.player.VideoAspect
-import live.mehiz.mpvkt.ui.player.controls.components.BrightnessSlider
 import live.mehiz.mpvkt.ui.player.controls.components.ControlsButton
 import live.mehiz.mpvkt.ui.player.controls.components.ThumbnailPreview
-import live.mehiz.mpvkt.ui.player.controls.components.VolumeSlider
 import live.mehiz.mpvkt.ui.player.controls.components.panels.SubColorType
 import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
 import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
@@ -117,6 +140,12 @@ val LocalPlayerButtonsClickEvent = staticCompositionLocalOf { {} }
 
 private enum class StickyPillAction { NONE, REWIND_10, FAST_2X, FORWARD_10 }
 
+private val YoutubeDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+private val YoutubeAccelerateEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+private val CapsuleDarkBg = Color.Black.copy(alpha = 0.56f)
+private val YoutubeRed = Color(0xFFFF0000)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 @Suppress("CyclomaticComplexMethod", "ViewModelForwarding")
 fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier: Modifier = Modifier) {
@@ -149,33 +178,53 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
   val chapters by playback.chapters.collectAsState()
   val aspectRatio by playerPreferences.videoAspect.collectAsState()
   val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
+  val activity = LocalActivity.current as? PlayerActivity
+  val isInPip = activity?.isInPictureInPictureMode == true
 
+  // Bottom Sheet Gear Mimikri YouTube
+  var showYoutubeGearSheet by remember { mutableStateOf(false) }
+
+  // Koreografi Jeda Dua Arah (Staggered Entry ~80ms & Staggered Exit ~480ms)
   val scope = rememberCoroutineScope()
   var stickyPillSeekbarVisible by remember { mutableStateOf(false) }
   var activePillAction by remember { mutableStateOf(StickyPillAction.NONE) }
-  val pillLabelScale = remember { Animatable(0.72f) }
+  val pillLabelScale = remember { Animatable(0.55f) }
   val pillLabelAlpha = remember { Animatable(0f) }
   var pillSequenceJob by remember { mutableStateOf<Job?>(null) }
 
   fun triggerStickyPillSequence(action: StickyPillAction) {
     pillSequenceJob?.cancel()
     pillSequenceJob = scope.launch {
-      activePillAction = action
+      // 1. Garis seekbar muncul dulu (0ms), beri jeda masuk 80ms sebelum pil mekar
       stickyPillSeekbarVisible = true
-
-      pillLabelScale.snapTo(0.72f)
+      activePillAction = StickyPillAction.NONE
+      pillLabelScale.snapTo(0.55f)
       pillLabelAlpha.snapTo(0f)
-      launch { pillLabelAlpha.animateTo(1f, tween(90)) }
-      pillLabelScale.animateTo(1.08f, tween(120, easing = FastOutSlowInEasing))
-      pillLabelScale.animateTo(1.0f, tween(60))
+      delay(80)
 
-      delay(320)
+      // 2. Pil merah mekar dari tengah seekbar & teks zoom-in kenyal
+      activePillAction = action
+      launch { pillLabelAlpha.animateTo(1f, tween(130, easing = YoutubeDecelerateEasing)) }
+      pillLabelScale.animateTo(
+        targetValue = 1.0f,
+        animationSpec = spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMediumLow,
+        ),
+      )
 
-      pillLabelAlpha.animateTo(0f, tween(200))
+      // 3. Tahan agar terbaca jelas (420ms)
+      delay(420)
+
+      // 4. Label fade out & pil menyusut kembali polos di dalam garis seekbar (260ms)
+      launch { pillLabelScale.animateTo(0.8f, tween(260, easing = YoutubeAccelerateEasing)) }
+      pillLabelAlpha.animateTo(0f, tween(260, easing = YoutubeAccelerateEasing))
       activePillAction = StickyPillAction.NONE
 
-      delay(260)
+      // 5. Jeda keluar sticky pil polos di atas garis seekbar lurus (480ms)
+      delay(480)
 
+      // 6. Terakhir garis seekbar lurus memudar bersih
       stickyPillSeekbarVisible = false
       viewModel.hideSeekBar()
     }
@@ -215,19 +264,28 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
   }
   val customButton by viewModel.primaryButton.collectAsState()
 
+  // Pengaman PiP MIUI: sembunyikan kontrol otomatis saat jendela mengecil agar tidak macet/lag
+  LaunchedEffect(isInPip) {
+    if (isInPip) {
+      showYoutubeGearSheet = false
+      viewModel.hideControls()
+    }
+  }
+
   LaunchedEffect(
     controlsShown,
     paused,
     seekbarDragPosition,
     resetControls,
+    showYoutubeGearSheet,
   ) {
-    if (controlsShown && !paused && seekbarDragPosition == null) {
+    if (controlsShown && !paused && seekbarDragPosition == null && !showYoutubeGearSheet) {
       delay(playerTimeToDisappear.toLong().milliseconds)
       viewModel.hideControls()
     }
   }
   val transparentOverlay by animateFloatAsState(
-    if (controlsShown && !areControlsLocked) .8f else 0f,
+    if (controlsShown && !areControlsLocked && !isInPip) .75f else 0f,
     animationSpec = playerControlsExitAnimationSpec(),
     label = "controls_transparent_overlay",
   )
@@ -251,8 +309,8 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
           .background(
             Brush.verticalGradient(
               Pair(0f, Color.Black),
-              Pair(.2f, Color.Transparent),
-              Pair(.7f, Color.Transparent),
+              Pair(.22f, Color.Transparent),
+              Pair(.68f, Color.Transparent),
               Pair(1f, Color.Black),
             ),
             alpha = transparentOverlay,
@@ -262,7 +320,7 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
         val (topLeftControls, topRightControls) = createRefs()
         val (volumeSlider, brightnessSlider) = createRefs()
         val unlockControlsButton = createRef()
-        val (bottomRightControls, bottomLeftControls) = createRefs()
+        val bottomDock = createRef()
         val playerPauseButton = createRef()
         val seekbar = createRef()
         val thumbnailPreview = createRef()
@@ -284,8 +342,10 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
           delay(2000)
           if (isBrightnessSliderShown) viewModel.isBrightnessSliderShown.update { false }
         }
+
+        // Slider Brightness Vertikal Merah Reguler (Terisi dari bawah ke atas = Merah)
         AnimatedVisibility(
-          isBrightnessSliderShown,
+          visible = isBrightnessSliderShown && !isInPip,
           enter =
           if (!reduceMotion) {
             slideInHorizontally(playerControlsEnterAnimationSpec()) {
@@ -311,10 +371,16 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             top.linkTo(parent.top)
             bottom.linkTo(parent.bottom)
           },
-        ) { BrightnessSlider(brightness, 0f..1f) }
+        ) {
+          RegularRedVerticalSlider(
+            progress = brightness.coerceIn(0f, 1f),
+            label = "${(brightness * 100).roundToInt()}%",
+          )
+        }
 
+        // Slider Volume Vertikal Merah Reguler (Terisi dari bawah ke atas = Merah)
         AnimatedVisibility(
-          isVolumeSliderShown,
+          visible = isVolumeSliderShown && !isInPip,
           enter =
           if (!reduceMotion) {
             slideInHorizontally(playerControlsEnterAnimationSpec()) {
@@ -341,16 +407,22 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             bottom.linkTo(parent.bottom)
           },
         ) {
-          VolumeSlider(
-            volume = volume,
-            mpvVolume = mpvVolume,
-            range = 0..viewModel.maxVolume,
-            boostRange = if (volumeBoostingCap > 0) 100..(100 + volumeBoostingCap) else null,
+          val maxTotalVolume = viewModel.maxVolume.coerceAtLeast(1)
+          val volProgress = if (mpvVolume > 100 && volumeBoostingCap > 0) {
+            (mpvVolume.toFloat() / (100 + volumeBoostingCap).toFloat()).coerceIn(0f, 1f)
+          } else {
+            (volume.toFloat() / maxTotalVolume.toFloat()).coerceIn(0f, 1f)
+          }
+          val volText = if (mpvVolume > 100) "$mpvVolume%" else "${(volProgress * 100).roundToInt()}%"
+          RegularRedVerticalSlider(
+            progress = volProgress,
+            label = volText,
           )
         }
 
+        // Tombol Buka Kunci Saat Layar Terkunci
         AnimatedVisibility(
-          controlsShown && areControlsLocked,
+          visible = controlsShown && areControlsLocked && !isInPip,
           enter = fadeIn(),
           exit = fadeOut(),
           modifier = Modifier.constrainAs(unlockControlsButton) {
@@ -364,11 +436,14 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
           )
         }
 
-        // Kontrol Tengah: Prev, Play/Pause, Next Modern Minimalis
+        // Kontrol Tengah: Play/Pause Besar (68dp) + Prev/Next Auto-Detect (52dp) + Loading Luar Merah Dalam Putih
+        val hasPreviousItem = chapters.isNotEmpty() && currentChapter > 0
+        val hasNextItem = chapters.isNotEmpty() && currentChapter < chapters.lastIndex
+
         AnimatedVisibility(
-          visible = (controlsShown && !areControlsLocked) || gestureSeekAmount != null || pausedForCache,
-          enter = fadeIn(playerControlsEnterAnimationSpec()),
-          exit = fadeOut(playerControlsExitAnimationSpec()),
+          visible = !isInPip && ((controlsShown && !areControlsLocked) || gestureSeekAmount != null || pausedForCache),
+          enter = fadeIn(tween(180, easing = YoutubeDecelerateEasing)) + scaleIn(tween(180, easing = YoutubeDecelerateEasing), initialScale = 0.88f),
+          exit = fadeOut(tween(200, easing = YoutubeAccelerateEasing)) + scaleOut(tween(200, easing = YoutubeAccelerateEasing), targetScale = 0.92f),
           modifier = Modifier.constrainAs(playerPauseButton) {
             end.linkTo(parent.absoluteRight)
             start.linkTo(parent.absoluteLeft)
@@ -395,80 +470,96 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             }
 
             pausedForCache && showLoadingCircle -> {
+              // Lingkaran luar merah, putaran dalam putih
               CircularProgressIndicator(
-                Modifier.size(64.dp),
-                strokeWidth = 4.dp,
+                modifier = Modifier.size(64.dp),
+                color = Color.White,
+                trackColor = YoutubeRed,
+                strokeWidth = 5.dp,
               )
             }
 
             controlsShown && !areControlsLocked -> {
               Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                MinimalCenterButton(
-                  sizeDp = 38,
-                  onClick = {
-                    resetControls = !resetControls
-                    if (chapters.isNotEmpty() && currentChapter > 0) {
+                // Tombol Prev otomatis muncul hanya jika terdeteksi ada chapter/item sebelumnya
+                if (hasPreviousItem) {
+                  MinimalCenterButton(
+                    sizeDp = 52,
+                    onClick = {
+                      resetControls = !resetControls
                       playback.seekToChapter(currentChapter - 1)
-                    } else {
-                      viewModel.seekTo(0, precise = false)
-                    }
-                  },
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.SkipPrevious,
-                    contentDescription = "Previous",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                  )
+                    },
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.SkipPrevious,
+                      contentDescription = "Previous",
+                      tint = Color.White,
+                      modifier = Modifier.size(30.dp),
+                    )
+                  }
                 }
+
+                // Tombol Play/Pause besar dengan animasi transisi ikon halus
                 MinimalCenterButton(
-                  sizeDp = 48,
+                  sizeDp = 68,
                   onClick = {
                     resetControls = !resetControls
                     viewModel.pauseUnpause()
                   },
                 ) {
-                  Icon(
-                    imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                    contentDescription = "Play/Pause",
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                  )
+                  AnimatedContent(
+                    targetState = paused,
+                    transitionSpec = {
+                      (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.75f))
+                        .togetherWith(fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.75f))
+                    },
+                    label = "play_pause_morph",
+                  ) { isPaused ->
+                    Icon(
+                      imageVector = if (isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                      contentDescription = "Play/Pause",
+                      tint = Color.White,
+                      modifier = Modifier.size(38.dp),
+                    )
+                  }
                 }
-                MinimalCenterButton(
-                  sizeDp = 38,
-                  onClick = {
-                    resetControls = !resetControls
-                    if (chapters.isNotEmpty() && currentChapter < chapters.lastIndex) {
+
+                // Tombol Next otomatis muncul hanya jika terdeteksi ada chapter/item berikutnya
+                if (hasNextItem) {
+                  MinimalCenterButton(
+                    sizeDp = 52,
+                    onClick = {
+                      resetControls = !resetControls
                       playback.seekToChapter(currentChapter + 1)
-                    } else {
-                      viewModel.seekTo(duration, precise = false)
-                    }
-                  },
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.SkipNext,
-                    contentDescription = "Next",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp),
-                  )
+                    },
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.SkipNext,
+                      contentDescription = "Next",
+                      tint = Color.White,
+                      modifier = Modifier.size(30.dp),
+                    )
+                  }
                 }
               }
             }
           }
         }
-
-        // Seekbar Mulus + Pil Merah Sticky Inline (-10 | 2X » | +10)
-        val isSeekbarVisible = !areControlsLocked && (controlsShown || seekBarShown || stickyPillSeekbarVisible)
+                // Bawah Lapis 1 & 2: Kapsul Waktu Hitam + Seekbar Merah + Pil Merah Sticky Jangkar Tengah
+        val isSeekbarVisible = !areControlsLocked && !isInPip && (controlsShown || seekBarShown || stickyPillSeekbarVisible)
         AnimatedVisibility(
           visible = isSeekbarVisible,
-          enter = fadeIn(tween(120)),
-          exit = fadeOut(tween(240)),
+          enter = fadeIn(tween(150, easing = YoutubeDecelerateEasing)),
+          exit = fadeOut(tween(340, easing = YoutubeAccelerateEasing)),
           modifier = Modifier.constrainAs(seekbar) {
-            bottom.linkTo(parent.bottom, spacing.medium)
+            if (controlsShown && !areControlsLocked) {
+              bottom.linkTo(bottomDock.top, 10.dp)
+            } else {
+              bottom.linkTo(parent.bottom, 28.dp)
+            }
             start.linkTo(parent.start)
             end.linkTo(parent.end)
             width = Dimension.fillToConstraints
@@ -488,9 +579,102 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             },
           )
         }
-                ThumbnailPreview(
+
+        // Bawah Lapis 3 (Ala YouTube): Deretan Kapsul Hitam 40dp (Lock, Rotate, Speed, Aspect, PiP)
+        AnimatedVisibility(
+          visible = controlsShown && !areControlsLocked && !isInPip,
+          enter = fadeIn(tween(180, easing = YoutubeDecelerateEasing)),
+          exit = fadeOut(tween(220, easing = YoutubeAccelerateEasing)),
+          modifier = Modifier
+            .navigationBarsPadding()
+            .constrainAs(bottomDock) {
+              bottom.linkTo(parent.bottom, 14.dp)
+              start.linkTo(parent.start)
+              end.linkTo(parent.end)
+              width = Dimension.fillToConstraints
+            },
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            // Sisi Kiri: Lock, Rotate, Speed Cepat (1.00x - 2.00x), Aspect (Fit/Stretch/Crop)
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              CapsuleIconButton(
+                icon = Icons.Rounded.LockOpen,
+                contentDescription = "Lock",
+                onClick = {
+                  resetControls = !resetControls
+                  viewModel.lockControls()
+                },
+              )
+              CapsuleIconButton(
+                icon = Icons.Rounded.ScreenRotation,
+                contentDescription = "Rotate",
+                onClick = {
+                  resetControls = !resetControls
+                  viewModel.cycleScreenRotations()
+                },
+              )
+              // Tombol Speed Cepat di bawah: siklus 1.00x -> 1.25x -> 1.50x -> 1.75x -> 2.00x
+              val quickSpeeds = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
+              CapsuleTextButton(
+                text = String.format("%.2fx", playbackSpeed),
+                icon = Icons.Rounded.Speed,
+                onClick = {
+                  resetControls = !resetControls
+                  val nextSpeed = quickSpeeds.firstOrNull { it > playbackSpeed + 0.04f } ?: 1.0f
+                  playback.setSpeed(nextSpeed)
+                  playback.setDefaultSpeed(nextSpeed)
+                },
+              )
+              val aspectLabel = when (aspectRatio) {
+                VideoAspect.Fit -> "Fit"
+                VideoAspect.Stretch -> "Stretch"
+                VideoAspect.Crop -> "Crop"
+              }
+              CapsuleTextButton(
+                text = aspectLabel,
+                icon = Icons.Rounded.AspectRatio,
+                onClick = {
+                  resetControls = !resetControls
+                  viewModel.changeVideoAspect(
+                    when (aspectRatio) {
+                      VideoAspect.Fit -> VideoAspect.Stretch
+                      VideoAspect.Stretch -> VideoAspect.Crop
+                      VideoAspect.Crop -> VideoAspect.Fit
+                    },
+                  )
+                },
+              )
+            }
+
+            // Sisi Kanan: PiP (dengan pengaman hideControls sebelum transisi PiP MIUI)
+            if (activity?.isPipSupported == true) {
+              CapsuleIconButton(
+                icon = Icons.Rounded.PictureInPictureAlt,
+                contentDescription = "PiP",
+                onClick = {
+                  viewModel.hideControls()
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    activity.enterPictureInPictureMode(activity.createPipParams())
+                  } else {
+                    @Suppress("DEPRECATION")
+                    activity.enterPictureInPictureMode()
+                  }
+                },
+              )
+            }
+          }
+        }
+
+        ThumbnailPreview(
           thumbnailer = thumbnailer,
-          visible = seekPreviewPosition != null,
+          visible = seekPreviewPosition != null && !isInPip,
           aspect = thumbnailAspect,
           position = seekPreviewPosition ?: position.toFloat(),
           duration = duration.toFloat(),
@@ -501,154 +685,277 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             width = Dimension.fillToConstraints
           },
         )
+
+        // Baris Atas Kiri: Kapsul Bulat Back + Judul Video Bersih
         val mediaTitle by playback.mediaTitle.collectAsState()
         AnimatedVisibility(
-          controlsShown && !areControlsLocked,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { -it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { -it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(topLeftControls) {
-            top.linkTo(parent.top, spacing.medium)
-            start.linkTo(parent.start)
-            width = Dimension.fillToConstraints
-            end.linkTo(topRightControls.start)
-          },
-        ) {
-          TopLeftPlayerControls(
-            mediaTitle = mediaTitle,
-            onBackClick = onBackPress,
-          )
-        }
-        // Top right controls
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(topRightControls) {
-            top.linkTo(parent.top, spacing.medium)
-            end.linkTo(parent.end)
-          },
-        ) {
-          val showChaptersButton by playerPreferences.showChaptersButton.collectAsState()
-          TopRightPlayerControls(
-            decoder = decoder,
-            onDecoderClick = playerManager.video::cycleDecoder,
-            onDecoderLongClick = { onOpenSheet(Sheets.Decoders) },
-            isChaptersVisible = showChaptersButton && chapters.isNotEmpty(),
-            onChaptersClick = { onOpenSheet(Sheets.Chapters) },
-            onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
-            onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
-            onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
-            onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
-            onMoreClick = { onOpenSheet(Sheets.More) },
-            onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
-          )
-        }
-        // Bottom right controls
-        val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(bottomRightControls) {
-            bottom.linkTo(seekbar.top)
-            end.linkTo(seekbar.end)
-          },
-        ) {
-          val activity = LocalActivity.current!! as PlayerActivity
-          BottomRightPlayerControls(
-            customButton = customButton,
-            customButtonTitle = customButtonTitle,
-            isPipAvailable = activity.isPipSupported,
-            onPipClick = {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                activity.enterPictureInPictureMode(activity.createPipParams())
-              } else {
-                activity.enterPictureInPictureMode()
-              }
+          visible = controlsShown && !areControlsLocked && !isInPip,
+          enter = fadeIn(tween(180, easing = YoutubeDecelerateEasing)),
+          exit = fadeOut(tween(220, easing = YoutubeAccelerateEasing)),
+          modifier = Modifier
+            .statusBarsPadding()
+            .constrainAs(topLeftControls) {
+              top.linkTo(parent.top, 12.dp)
+              start.linkTo(parent.start)
+              end.linkTo(topRightControls.start, 10.dp)
+              width = Dimension.fillToConstraints
             },
-            onCustomButtonClick = { customButton?.let(playerManager::runCustomButton) },
-            onCustomButtonLongClick = { customButton?.let { playerManager.runCustomButton(it, longPress = true) } },
-            onAspectClick = {
-              viewModel.changeVideoAspect(
-                when (aspectRatio) {
-                  VideoAspect.Fit -> VideoAspect.Stretch
-                  VideoAspect.Stretch -> VideoAspect.Crop
-                  VideoAspect.Crop -> VideoAspect.Fit
-                },
-              )
-            },
-          )
-        }
-        // Bottom left controls: Pertahankan Kunci & Rotasi saja tanpa chip tulisan 1,00x
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { -it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { -it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(bottomLeftControls) {
-            bottom.linkTo(seekbar.top)
-            start.linkTo(seekbar.start)
-            width = Dimension.fillToConstraints
-            end.linkTo(bottomRightControls.start)
-          },
         ) {
           Row(
-            horizontalArrangement = Arrangement.spacedBy(spacing.extraSmall),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            ControlsButton(
-              icon = Icons.Rounded.LockOpen,
-              onClick = viewModel::lockControls,
+            CapsuleIconButton(
+              icon = Icons.AutoMirrored.Rounded.ArrowBack,
+              contentDescription = "Back",
+              onClick = onBackPress,
             )
-            ControlsButton(
-              icon = Icons.Rounded.ScreenRotation,
-              onClick = viewModel::cycleScreenRotations,
+            Text(
+              text = mediaTitle,
+              color = Color.White,
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              style = MaterialTheme.typography.titleSmall.copy(
+                shadow = Shadow(Color.Black.copy(alpha = 0.75f), blurRadius = 6f),
+              ),
+            )
+          }
+        }
+
+        // Baris Atas Kanan: Kapsul Hitam Terpadu Hanya 3 Item (SW->HW->HW+, Sub CC, Gear)
+        AnimatedVisibility(
+          visible = controlsShown && !areControlsLocked && !isInPip,
+          enter = fadeIn(tween(180, easing = YoutubeDecelerateEasing)),
+          exit = fadeOut(tween(220, easing = YoutubeAccelerateEasing)),
+          modifier = Modifier
+            .statusBarsPadding()
+            .constrainAs(topRightControls) {
+              top.linkTo(parent.top, 12.dp)
+              end.linkTo(parent.end)
+            },
+        ) {
+          Row(
+            modifier = Modifier
+              .height(40.dp)
+              .clip(CircleShape)
+              .background(CapsuleDarkBg)
+              .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            // 1. Decoder Siklus MX Player: SW -> HW -> HW+ (Long-press buka sheet decoder)
+            val decoderLabel = when (decoder) {
+              Decoder.SW -> "SW"
+              Decoder.HW -> "HW"
+              Decoder.HWPlus -> "HW+"
+              else -> decoder.name
+            }
+            Box(
+              modifier = Modifier
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f))
+                .combinedClickable(
+                  onClick = {
+                    resetControls = !resetControls
+                    val nextDecoder = when (decoder) {
+                      Decoder.SW -> Decoder.HW
+                      Decoder.HW -> Decoder.HWPlus
+                      else -> Decoder.SW
+                    }
+                    playerManager.video.setDecoder(nextDecoder)
+                  },
+                  onLongClick = { onOpenSheet(Sheets.Decoders) },
+                )
+                .padding(horizontal = 11.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = decoderLabel,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+
+            // 2. Subtitle (CC)
+            Box(
+              modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .combinedClickable(
+                  onClick = { onOpenSheet(Sheets.SubtitleTracks) },
+                  onLongClick = { onOpenPanel(Panels.SubtitleSettings) },
+                ),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Subtitles,
+                contentDescription = "Subtitles",
+                tint = Color.White,
+                modifier = Modifier.size(21.dp),
+              )
+            }
+
+            // 3. Gear (Buka Bottom Sheet Mimikri YouTube)
+            Box(
+              modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable {
+                  resetControls = !resetControls
+                  showYoutubeGearSheet = true
+                },
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = "Settings",
+                tint = Color.White,
+                modifier = Modifier.size(21.dp),
+              )
+            }
+          }
+        }
+      }
+    }    // Bottom Sheet Gear Mimikri YouTube
+    if (showYoutubeGearSheet && !isInPip) {
+      val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+      val decoderText = when (decoder) {
+        Decoder.SW -> "SW"
+        Decoder.HW -> "HW"
+        Decoder.HWPlus -> "HW+"
+        else -> decoder.name
+      }
+      ModalBottomSheet(
+        onDismissRequest = { showYoutubeGearSheet = false },
+        sheetState = sheetState,
+        containerColor = Color(0xFF1C1C1E),
+        contentColor = Color.White,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+      ) {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(bottom = 16.dp),
+        ) {
+          // 1. Kualitas video -> Membuka menu bawaan titik tiga (Filters, Debanding, Debug/Stats)
+          YoutubeGearSheetRow(
+            icon = Icons.Rounded.Tune,
+            title = "Kualitas video",
+            trailingValue = "$decoderText / Grafik",
+            onClick = {
+              showYoutubeGearSheet = false
+              onOpenSheet(Sheets.More)
+            },
+          )
+          // 2. Kecepatan pemutaran -> Jangkauan penuh 0.25x - 4.00x (termasuk 2.25x dst)
+          YoutubeGearSheetRow(
+            icon = Icons.Rounded.Speed,
+            title = "Kecepatan pemutaran",
+            trailingValue = String.format("%.2fx", playbackSpeed),
+            onClick = {
+              showYoutubeGearSheet = false
+              onOpenSheet(Sheets.PlaybackSpeed)
+            },
+          )
+          // 3. Teks -> Pemilih Subtitle
+          YoutubeGearSheetRow(
+            icon = Icons.Rounded.Subtitles,
+            title = "Teks",
+            trailingValue = null,
+            onClick = {
+              showYoutubeGearSheet = false
+              onOpenSheet(Sheets.SubtitleTracks)
+            },
+          )
+          // 4. Trek Audio -> Pemilih Audio
+          YoutubeGearSheetRow(
+            icon = Icons.Rounded.Audiotrack,
+            title = "Trek Audio",
+            trailingValue = "Audio",
+            onClick = {
+              showYoutubeGearSheet = false
+              onOpenSheet(Sheets.AudioTracks)
+            },
+          )
+          // 5. Bab / Chapters -> Hanya tampil jika video memiliki chapters, selain itu hidden
+          if (chapters.isNotEmpty()) {
+            YoutubeGearSheetRow(
+              icon = Icons.AutoMirrored.Rounded.List,
+              title = chapters.getOrNull(currentChapter)?.name ?: "Bab / Chapters",
+              trailingValue = "${currentChapter + 1}/${chapters.size}",
+              onClick = {
+                showYoutubeGearSheet = false
+                onOpenSheet(Sheets.Chapters)
+              },
             )
           }
         }
       }
     }
+
     PlayerSheetsHost(viewModel, chapters, currentChapter, decoder, playbackSpeed, onOpenSheet, onOpenPanel)
     PlayerPanelsHost(viewModel, onOpenPanel)
+  }
+}
+
+@Composable
+private fun YoutubeGearSheetRow(
+  icon: ImageVector,
+  title: String,
+  trailingValue: String?,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .clickable(onClick = onClick)
+      .padding(horizontal = 20.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
+      modifier = Modifier.weight(1f),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = title,
+        tint = Color.White,
+        modifier = Modifier.size(22.dp),
+      )
+      Text(
+        text = title,
+        color = Color.White,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    if (trailingValue != null) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = trailingValue,
+          color = Color.White.copy(alpha = 0.65f),
+          fontSize = 13.sp,
+        )
+        Icon(
+          imageVector = Icons.Rounded.ChevronRight,
+          contentDescription = null,
+          tint = Color.White.copy(alpha = 0.65f),
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
   }
 }
 
@@ -658,14 +965,114 @@ private fun MinimalCenterButton(
   onClick: () -> Unit,
   content: @Composable () -> Unit,
 ) {
-  IconButton(
-    onClick = onClick,
+  Box(
     modifier = Modifier
       .size(sizeDp.dp)
-      .clip(RoundedCornerShape(50))
-      .background(Color.Black.copy(alpha = 0.42f)),
+      .clip(CircleShape)
+      .background(Color.Black.copy(alpha = 0.44f))
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
   ) {
     content()
+  }
+}
+
+@Composable
+private fun CapsuleIconButton(
+  icon: ImageVector,
+  contentDescription: String,
+  onClick: () -> Unit,
+) {
+  Box(
+    modifier = Modifier
+      .size(40.dp)
+      .clip(CircleShape)
+      .background(CapsuleDarkBg)
+      .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = Color.White,
+      modifier = Modifier.size(21.dp),
+    )
+  }
+}
+
+@Composable
+private fun CapsuleTextButton(
+  text: String,
+  icon: ImageVector,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .height(40.dp)
+      .clip(CircleShape)
+      .background(CapsuleDarkBg)
+      .clickable(onClick = onClick)
+      .padding(horizontal = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = text,
+      tint = Color.White,
+      modifier = Modifier.size(19.dp),
+    )
+    Text(
+      text = text,
+      color = Color.White,
+      fontSize = 12.sp,
+      fontWeight = FontWeight.SemiBold,
+    )
+  }
+}
+
+@Composable
+private fun RegularRedVerticalSlider(
+  progress: Float,
+  label: String,
+  modifier: Modifier = Modifier,
+) {
+  val animatedProgress by animateFloatAsState(
+    targetValue = progress.coerceIn(0f, 1f),
+    animationSpec = tween(durationMillis = 80),
+    label = "vertical_red_slider_progress",
+  )
+  Column(
+    modifier = modifier
+      .clip(RoundedCornerShape(24.dp))
+      .background(CapsuleDarkBg)
+      .padding(horizontal = 10.dp, vertical = 12.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .width(8.dp)
+        .height(130.dp)
+        .clip(CircleShape)
+        .background(Color.White.copy(alpha = 0.24f)),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      // Arah reguler: terisi dari bawah ke atas dengan warna merah
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .fillMaxHeight(animatedProgress)
+          .clip(CircleShape)
+          .background(YoutubeRed),
+      )
+    }
+    Text(
+      text = label,
+      color = Color.White,
+      fontSize = 11.sp,
+      fontWeight = FontWeight.Bold,
+    )
   }
 }
 
@@ -686,22 +1093,39 @@ private fun StickyInlineRedSeekbar(
   val progress = if (safeDuration > 0f) (safePosition / safeDuration).coerceIn(0f, 1f) else 0f
 
   Column(modifier = modifier.fillMaxWidth()) {
-    Text(
-      text = "${Utils.prettyTime(safePosition.roundToInt())} / ${Utils.prettyTime(safeDuration.roundToInt())}",
-      color = Color.White.copy(alpha = 0.92f),
-      fontSize = 11.sp,
-      fontWeight = FontWeight.Medium,
-      modifier = Modifier.padding(bottom = 4.dp),
-    )
+    // Kapsul Hitam Opacity untuk Timeline (00:00 / akhir)
+    Box(
+      modifier = Modifier
+        .padding(bottom = 8.dp)
+        .height(28.dp)
+        .clip(CircleShape)
+        .background(CapsuleDarkBg)
+        .padding(horizontal = 12.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = "${Utils.prettyTime(safePosition.roundToInt())} / ${Utils.prettyTime(safeDuration.roundToInt())}",
+        color = Color.White,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+      )
+    }
 
     var trackWidthPx by remember { mutableFloatStateOf(1f) }
-    val pillWidthDp = if (activeAction != StickyPillAction.NONE) 46.dp else 22.dp
+    val pillWidthDp by animateDpAsState(
+      targetValue = if (activeAction != StickyPillAction.NONE) 64.dp else 28.dp,
+      animationSpec = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+      ),
+      label = "sticky_pill_width",
+    )
     val pillWidthPx = with(density) { pillWidthDp.toPx() }
 
     Box(
       modifier = Modifier
         .fillMaxWidth()
-        .height(24.dp)
+        .height(28.dp)
         .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
         .pointerInput(safeDuration) {
           detectHorizontalDragGestures(
@@ -719,32 +1143,36 @@ private fun StickyInlineRedSeekbar(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(3.dp)
-          .clip(RoundedCornerShape(2.dp))
+          .height(4.dp)
+          .clip(CircleShape)
           .background(Color.White.copy(alpha = 0.28f)),
       )
       // Garis progres merah
       Box(
         modifier = Modifier
           .fillMaxWidth(progress)
-          .height(3.dp)
-          .clip(RoundedCornerShape(2.dp))
-          .background(Color(0xFFFF0000)),
+          .height(4.dp)
+          .clip(CircleShape)
+          .background(YoutubeRed),
       )
-      // Pil merah kotak bersudut membulat yang tertanam sticky di jalur seekbar
-      val offsetX = ((trackWidthPx - pillWidthPx) * progress).roundToInt()
+      // Pil merah proporsional (22dp x 28dp -> 64dp) terkunci jangkar tengah (center-anchored) menutupi garis seekbar
+      val anchorX = trackWidthPx * progress
+      val maxOffset = (trackWidthPx - pillWidthPx).coerceAtLeast(0f)
+      val centeredOffsetX = (anchorX - (pillWidthPx / 2f)).coerceIn(0f, maxOffset).roundToInt()
+
       Box(
         modifier = Modifier
-          .offset { IntOffset(offsetX, 0) }
+          .offset { IntOffset(centeredOffsetX, 0) }
           .width(pillWidthDp)
-          .height(18.dp)
-          .clip(RoundedCornerShape(5.dp))
-          .background(Color(0xFFFF0000)),
+          .height(22.dp)
+          .clip(RoundedCornerShape(7.dp))
+          .background(YoutubeRed),
         contentAlignment = Alignment.Center,
       ) {
         if (activeAction != StickyPillAction.NONE) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
               .alpha(labelAlpha)
               .graphicsLayer {
@@ -756,27 +1184,27 @@ private fun StickyInlineRedSeekbar(
               StickyPillAction.REWIND_10 -> Text(
                 text = "-10",
                 color = Color.White,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
               )
               StickyPillAction.FORWARD_10 -> Text(
                 text = "+10",
                 color = Color.White,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
               )
               StickyPillAction.FAST_2X -> {
                 Text(
                   text = "2X",
                   color = Color.White,
-                  fontSize = 10.sp,
+                  fontSize = 12.sp,
                   fontWeight = FontWeight.Bold,
                 )
                 Icon(
                   imageVector = Icons.Rounded.FastForward,
                   contentDescription = null,
                   tint = Color.White,
-                  modifier = Modifier.size(11.dp),
+                  modifier = Modifier.size(14.dp),
                 )
               }
               else -> Unit
@@ -922,13 +1350,12 @@ private fun PlayerPanelsHost(viewModel: PlayerViewModel, onOpenPanel: (Panels) -
 
 fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> = tween(
   durationMillis = 300,
-  easing = FastOutSlowInEasing,
+  easing = YoutubeAccelerateEasing,
 )
 
 fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
-  durationMillis = 100,
-  easing = LinearOutSlowInEasing,
+  durationMillis = 150,
+  easing = YoutubeDecelerateEasing,
 )
 
-
-  
+    
