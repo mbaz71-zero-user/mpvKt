@@ -5,10 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
@@ -26,7 +26,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.theme.spacing
@@ -50,10 +53,10 @@ fun VerticalSlider(
   require(range.contains(value)) { "Value must be within the provided range" }
   Box(
     modifier = modifier
-      .height(120.dp)
-      .aspectRatio(0.2f)
+      .height(100.dp)
+      .width(26.dp)
       .clip(RoundedCornerShape(16.dp))
-      .background(MaterialTheme.colorScheme.background),
+      .background(Color.Black.copy(alpha = 0.55f)),
     contentAlignment = Alignment.BottomCenter,
   ) {
     val targetHeight by animateFloatAsState(percentage(value, range), label = "vsliderheight")
@@ -89,10 +92,10 @@ fun VerticalSlider(
   require(range.contains(value)) { "Value must be within the provided range" }
   Box(
     modifier = modifier
-      .height(120.dp)
-      .aspectRatio(0.2f)
+      .height(100.dp)
+      .width(26.dp)
       .clip(RoundedCornerShape(16.dp))
-      .background(MaterialTheme.colorScheme.background),
+      .background(Color.Black.copy(alpha = 0.55f)),
     contentAlignment = Alignment.BottomCenter,
   ) {
     val targetHeight by animateFloatAsState(percentage(value, range), label = "vsliderheight")
@@ -126,7 +129,11 @@ fun BrightnessSlider(brightness: Float, range: ClosedFloatingPointRange<Float>, 
   ) {
     Text(
       (brightness * 100).toInt().toString(),
-      style = MaterialTheme.typography.bodySmall,
+      color = Color.White,
+      fontWeight = FontWeight.Bold,
+      style = MaterialTheme.typography.bodySmall.copy(
+        shadow = Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+      ),
     )
     VerticalSlider(
       brightness,
@@ -140,6 +147,7 @@ fun BrightnessSlider(brightness: Float, range: ClosedFloatingPointRange<Float>, 
         else -> Icons.Default.BrightnessMedium
       },
       null,
+      tint = Color.White,
     )
   }
 }
@@ -162,7 +170,11 @@ fun VolumeSlider(
     val boostVolume = mpvVolume - 100
     Text(
       getVolumeSliderText(volume, mpvVolume, boostVolume, percentage, displayAsPercentage),
-      style = MaterialTheme.typography.bodySmall,
+      color = Color.White,
+      fontWeight = FontWeight.Bold,
+      style = MaterialTheme.typography.bodySmall.copy(
+        shadow = Shadow(Color.Black.copy(alpha = 0.85f), blurRadius = 6f),
+      ),
     )
     VerticalSlider(
       if (displayAsPercentage) percentage else volume,
@@ -179,6 +191,7 @@ fun VolumeSlider(
         else -> Icons.AutoMirrored.Default.VolumeOff
       },
       null,
+      tint = Color.White,
     )
   }
 }
