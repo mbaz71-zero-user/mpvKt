@@ -28,13 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import live.mehiz.mpvkt.R
 import live.mehiz.mpvkt.ui.theme.spacing
-import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private val YouTubeRed = Color(0xFFFF0033)
+private val YouTubeRedBoost = Color(0xFFFF5C7C)
 
 fun percentage(value: Float, range: ClosedFloatingPointRange<Float>): Float =
   ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
@@ -64,7 +64,7 @@ fun VerticalSlider(
       Modifier
         .fillMaxWidth()
         .fillMaxHeight(targetHeight)
-        .background(MaterialTheme.colorScheme.tertiary),
+        .background(YouTubeRed),
     )
     if (overflowRange != null && overflowValue != null) {
       val overflowHeight by animateFloatAsState(
@@ -75,7 +75,7 @@ fun VerticalSlider(
         Modifier
           .fillMaxWidth()
           .fillMaxHeight(overflowHeight)
-          .background(MaterialTheme.colorScheme.errorContainer),
+          .background(YouTubeRedBoost),
       )
     }
   }
@@ -103,7 +103,7 @@ fun VerticalSlider(
       Modifier
         .fillMaxWidth()
         .fillMaxHeight(targetHeight)
-        .background(MaterialTheme.colorScheme.tertiary),
+        .background(YouTubeRed),
     )
     if (overflowRange != null && overflowValue != null) {
       val overflowHeight by animateFloatAsState(
@@ -114,7 +114,7 @@ fun VerticalSlider(
         Modifier
           .fillMaxWidth()
           .fillMaxHeight(overflowHeight)
-          .background(MaterialTheme.colorScheme.errorContainer),
+          .background(YouTubeRedBoost),
       )
     }
   }
@@ -128,7 +128,7 @@ fun BrightnessSlider(brightness: Float, range: ClosedFloatingPointRange<Float>, 
     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
     Text(
-      (brightness * 100).toInt().toString(),
+      (brightness * 100).roundToInt().coerceIn(0, 100).toString(),
       color = Color.White,
       fontWeight = FontWeight.Bold,
       style = MaterialTheme.typography.bodySmall.copy(
@@ -162,14 +162,15 @@ fun VolumeSlider(
   displayAsPercentage: Boolean = false,
 ) {
   val percentage = (percentage(volume, range) * 100).roundToInt()
+  val boostVolume = mpvVolume - 100
+  val totalVolumeStep10 = (((percentage + boostVolume).coerceAtLeast(0)) / 10.0).roundToInt() * 10
   Column(
     modifier = modifier,
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.smaller),
   ) {
-    val boostVolume = mpvVolume - 100
     Text(
-      getVolumeSliderText(volume, mpvVolume, boostVolume, percentage, displayAsPercentage),
+      totalVolumeStep10.toString(),
       color = Color.White,
       fontWeight = FontWeight.Bold,
       style = MaterialTheme.typography.bodySmall.copy(
@@ -185,48 +186,12 @@ fun VolumeSlider(
     Icon(
       when (percentage) {
         0 -> Icons.AutoMirrored.Default.VolumeOff
-        in 0..30 -> Icons.AutoMirrored.Default.VolumeMute
-        in 30..60 -> Icons.AutoMirrored.Default.VolumeDown
-        in 60..100 -> Icons.AutoMirrored.Default.VolumeUp
-        else -> Icons.AutoMirrored.Default.VolumeOff
+        in 1..30 -> Icons.AutoMirrored.Default.VolumeMute
+        in 31..60 -> Icons.AutoMirrored.Default.VolumeDown
+        else -> Icons.AutoMirrored.Default.VolumeUp
       },
       null,
       tint = Color.White,
     )
   }
 }
-
-val getVolumeSliderText: @Composable (Int, Int, Int, Int, Boolean) -> String =
-  { volume, mpvVolume, boostVolume, percentage, displayAsPercentage ->
-    when (mpvVolume - 100) {
-      0 -> if (displayAsPercentage) {
-        stringResource(R.string.value_percentage_int, percentage)
-      } else {
-        "$volume"
-      }
-
-      in 0..1000 -> {
-        if (displayAsPercentage) {
-          stringResource(R.string.volume_slider_percentage_positive_boost, percentage, boostVolume)
-        } else {
-          stringResource(R.string.volume_slider_steps_positive_boost, volume, boostVolume)
-        }
-      }
-
-      in -100..-1 -> {
-        if (displayAsPercentage) {
-          stringResource(R.string.volume_slider_percentage_negative_boost, percentage, abs(boostVolume))
-        } else {
-          stringResource(R.string.volume_slider_steps_negative_boost, volume, abs(boostVolume))
-        }
-      }
-
-      else -> {
-        if (displayAsPercentage) {
-          stringResource(R.string.volume_slider_percentage_other, percentage, boostVolume)
-        } else {
-          stringResource(R.string.volume_slider_steps_other, volume, boostVolume)
-        }
-      }
-    }
-  }
