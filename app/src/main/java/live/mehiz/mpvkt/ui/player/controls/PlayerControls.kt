@@ -513,7 +513,8 @@ fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier
             onMoreClick = { onOpenSheet(Sheets.More) },
             onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
           )
-        }        val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
+        }        
+        val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
         AnimatedVisibility(
           controlsShown && !areControlsLocked && !isSeekSoloActive && !is2xActive,
           enter = if (!reduceMotion) {
