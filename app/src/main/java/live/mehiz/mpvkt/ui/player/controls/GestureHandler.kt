@@ -52,7 +52,7 @@ fun GestureHandler(
   // Reset state double-tap setelah siklus animasi pil merah sticky (~900ms) selesai
   LaunchedEffect(seekAmount) {
     if (seekAmount != 0) {
-      delay(900)
+      delay(1500)
       isDoubleTapSeeking = false
       viewModel.updateSeekAmount(0)
       viewModel.updateSeekText(null)
@@ -80,15 +80,13 @@ fun GestureHandler(
       .windowInsetsPadding(WindowInsets.safeGestures)
       .pointerInput(controlsShown, areControlsLocked) {
         detectTapGestures(
+         
           // One-click gaya YouTube: langsung play/pause + tampilkan/sembunyikan tombol tengah
+        
           onTap = {
-            if (areControlsLocked) {
-              if (controlsShown) viewModel.hideControls() else viewModel.showControls()
-              return@detectTapGestures
-            }
-            viewModel.pauseUnpause()
             if (controlsShown) viewModel.hideControls() else viewModel.showControls()
           },
+
           onDoubleTap = {
             if (areControlsLocked || isDoubleTapSeeking) return@detectTapGestures
             if (it.x > size.width * 3 / 5) {
