@@ -43,7 +43,7 @@ android {
     }
   }
 
-  buildTypes {
+    buildTypes {
     named("release") {
       isMinifyEnabled = true
       isShrinkResources = false
@@ -60,10 +60,10 @@ android {
       versionNameSuffix = "-${getCommitCount()}"
     }
     named("debug") {
-      applicationIdSuffix = ".debug"
-      versionNameSuffix = "-${getCommitCount()}"
+      applicationIdSuffix = ".mod"
     }
   }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
