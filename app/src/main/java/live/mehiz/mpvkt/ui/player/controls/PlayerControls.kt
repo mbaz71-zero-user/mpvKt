@@ -1,373 +1,326 @@
-pausedForCache && showLoadingCircle -> {
-              Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                  modifier = Modifier.size(76.dp),
-                  color = Color(0xFFFF0033),
-                  trackColor = Color.White.copy(alpha = 0.25f),
-                  strokeWidth = 5.dp,
-                )
-                Box(
-                  modifier = Modifier
-                    .size(26.dp)
-                    .clip(CircleShape)
-                    .background(Color.White),
-                )
-              }
-            }
+package live.mehiz.mpvkt.ui.player.controls
 
-            controlsShown && !areControlsLocked -> Image(
-              painter = rememberAnimatedVectorPainter(icon, !paused),
-              modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .clickable(
-                  interaction,
-                  ripple(),
-                  onClick = viewModel::pauseUnpause,
-                )
-                .padding(MaterialTheme.spacing.medium),
-              contentDescription = null,
-            )
-          }
-        }
+import android.os.Build
+import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import androidx.constraintlayout.compose.ConstraintLayout
+import androidx.constraintlayout.compose.Dimension
+import dev.vivvvek.seeker.Segment
+import `is`.xyz.mpv.Utils
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import live.mehiz.mpvkt.App
+import live.mehiz.mpvkt.R
+import live.mehiz.mpvkt.preferences.preference.collectAsState
+import live.mehiz.mpvkt.preferences.preference.minusAssign
+import live.mehiz.mpvkt.preferences.preference.plusAssign
+import live.mehiz.mpvkt.ui.custombuttons.getButtons
+import live.mehiz.mpvkt.ui.player.Decoder
+import live.mehiz.mpvkt.ui.player.Panels
+import live.mehiz.mpvkt.ui.player.PlayerActivity
+import live.mehiz.mpvkt.ui.player.PlayerViewModel
+import live.mehiz.mpvkt.ui.player.Sheets
+import live.mehiz.mpvkt.ui.player.VideoAspect
+import live.mehiz.mpvkt.ui.player.controls.components.BrightnessSlider
+import live.mehiz.mpvkt.ui.player.controls.components.ControlsButton
+import live.mehiz.mpvkt.ui.player.controls.components.ThumbnailPreview
+import live.mehiz.mpvkt.ui.player.controls.components.VolumeSlider
+import live.mehiz.mpvkt.ui.player.controls.components.panels.SubColorType
+import live.mehiz.mpvkt.ui.player.controls.components.sheets.toFixed
+import live.mehiz.mpvkt.ui.theme.playerRippleConfiguration
+import live.mehiz.mpvkt.ui.theme.spacing
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.time.Duration.Companion.milliseconds
 
-        AnimatedVisibility(
-          visible = (controlsShown || seekBarShown || isSeekSoloActive || doubleTapSeekAmount != 0 || (currentPlayerUpdate is PlayerUpdates.MultipleSpeed)) && !areControlsLocked,
-          enter = if (!reduceMotion) {
-            slideInVertically(playerControlsEnterAnimationSpec()) { it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutVertically(playerControlsExitAnimationSpec()) { it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(seekbar) {
-            bottom.linkTo(parent.bottom, spacing.medium)
-          },
-        ) {
-          val invertDuration by playerPreferences.invertDuration.collectAsState()
-          val readAhead by playback.readAhead.collectAsState()
-          val preciseSeeking by playerPreferences.preciseSeeking.collectAsState()
-          SeekbarWithTimers(
-            position = seekPreviewPosition ?: position.toFloat(),
-            duration = duration.toFloat(),
-            readAheadValue = readAhead,
-            onValueChange = { seekbarDragPosition = it },
-            onValueChangeFinished = {
-              seekbarDragPosition?.let { viewModel.seekTo(it.roundToInt(), preciseSeeking) }
-              seekbarDragPosition = null
-            },
-            timersInverted = Pair(false, invertDuration),
-            durationTimerOnCLick = { playerPreferences.invertDuration.set(!invertDuration) },
-            positionTimerOnClick = {},
-            chapters = chapters,
-            doubleTapSeekAmount = doubleTapSeekAmount,
-            is2xActive = is2xActive,
-            onSeekOverlayActiveChange = { isSeekSoloActive = it },
-          )
-        }
+@Suppress("CompositionLocalAllowlist")
+val LocalPlayerButtonsClickEvent = staticCompositionLocalOf { {} }
 
-        ThumbnailPreview(
-          thumbnailer = thumbnailer,
-          visible = seekPreviewPosition != null && !isSeekSoloActive,
-          aspect = thumbnailAspect,
-          position = seekPreviewPosition ?: position.toFloat(),
-          duration = duration.toFloat(),
-          modifier = Modifier.zIndex(1f).constrainAs(thumbnailPreview) {
-            bottom.linkTo(seekbar.top, spacing.small)
-            start.linkTo(parent.start)
-            end.linkTo(parent.end)
-            width = Dimension.fillToConstraints
-          },
-        )
+private enum class StickyPillAction { NONE, REWIND_10, FAST_2X, FORWARD_10 }
 
-        val mediaTitle by playback.mediaTitle.collectAsState()
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked && !isSeekSoloActive,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { -it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { -it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(topLeftControls) {
-            top.linkTo(parent.top, spacing.medium)
-            start.linkTo(parent.start)
-            width = Dimension.fillToConstraints
-            end.linkTo(topRightControls.start)
-          },
-        ) {
-          TopLeftPlayerControls(
-            mediaTitle = mediaTitle,
-            onBackClick = onBackPress,
-          )
-        }
+private val YoutubeDecelerateEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+private val YoutubeAccelerateEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+private val CapsuleDarkBg = Color.Black.copy(alpha = 0.56f)
+private val YoutubeRed = Color(0xFFFF0000)
 
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked && !isSeekSoloActive,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = if (!reduceMotion) {
-            slideOutHorizontally(playerControlsExitAnimationSpec()) { it } +
-              fadeOut(playerControlsExitAnimationSpec())
-          } else {
-            fadeOut(playerControlsExitAnimationSpec())
-          },
-          modifier = Modifier.constrainAs(topRightControls) {
-            top.linkTo(parent.top, spacing.medium)
-            end.linkTo(parent.end)
-          },
-        ) {
-          val showChaptersButton by playerPreferences.showChaptersButton.collectAsState()
-          TopRightPlayerControls(
-            decoder = decoder,
-            onDecoderClick = playerManager.video::cycleDecoder,
-            onDecoderLongClick = { onOpenSheet(Sheets.Decoders) },
-            isChaptersVisible = showChaptersButton && chapters.isNotEmpty(),
-            onChaptersClick = { onOpenSheet(Sheets.Chapters) },
-            onSubtitlesClick = { onOpenSheet(Sheets.SubtitleTracks) },
-            onSubtitlesLongClick = { onOpenPanel(Panels.SubtitleSettings) },
-            onAudioClick = { onOpenSheet(Sheets.AudioTracks) },
-            onAudioLongClick = { onOpenPanel(Panels.AudioDelay) },
-            onMoreClick = { onOpenSheet(Sheets.More) },
-            onMoreLongClick = { onOpenPanel(Panels.VideoFilters) },
-          )
-        }        
-        val customButtonTitle by viewModel.primaryButtonTitle.collectAsState()
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked && !isSeekSoloActive && !is2xActive,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = fadeOut(tween(durationMillis = 280, delayMillis = 150)),
-          modifier = Modifier.constrainAs(bottomRightControls) {
-            bottom.linkTo(seekbar.top)
-            end.linkTo(seekbar.end)
-          },
-        ) {
-          val activity = LocalActivity.current!! as PlayerActivity
-          BottomRightPlayerControls(
-            customButton = customButton,
-            customButtonTitle = customButtonTitle,
-            isPipAvailable = activity.isPipSupported,
-            onPipClick = {
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                activity.enterPictureInPictureMode(activity.createPipParams())
-              } else {
-                activity.enterPictureInPictureMode()
-              }
-            },
-            onCustomButtonClick = { customButton?.let(playerManager::runCustomButton) },
-            onCustomButtonLongClick = { customButton?.let { playerManager.runCustomButton(it, longPress = true) } },
-            onAspectClick = {
-              viewModel.changeVideoAspect(
-                when (aspectRatio) {
-                  VideoAspect.Fit -> VideoAspect.Stretch
-                  VideoAspect.Stretch -> VideoAspect.Crop
-                  VideoAspect.Crop -> VideoAspect.Fit
-                },
-              )
-            },
-          )
-        }
-
-        AnimatedVisibility(
-          controlsShown && !areControlsLocked && !isSeekSoloActive && !is2xActive,
-          enter = if (!reduceMotion) {
-            slideInHorizontally(playerControlsEnterAnimationSpec()) { -it } +
-              fadeIn(playerControlsEnterAnimationSpec())
-          } else {
-            fadeIn(playerControlsEnterAnimationSpec())
-          },
-          exit = fadeOut(tween(durationMillis = 280, delayMillis = 150)),
-          modifier = Modifier.constrainAs(bottomLeftControls) {
-            bottom.linkTo(seekbar.top)
-            start.linkTo(seekbar.start)
-            width = Dimension.fillToConstraints
-            end.linkTo(bottomRightControls.start)
-          },
-        ) {
-          val showChapterIndicator by playerPreferences.currentChaptersIndicator.collectAsState()
-          BottomLeftPlayerControls(
-            playbackSpeed = playbackSpeed,
-            showChapterIndicator = showChapterIndicator,
-            currentChapter = chapters.getOrNull(currentChapter),
-            onLockControls = viewModel::lockControls,
-            onCycleRotation = viewModel::cycleScreenRotations,
-            onPlaybackSpeedChange = {
-              playback.setSpeed(it)
-              playback.setDefaultSpeed(it)
-            },
-            onOpenSheet = onOpenSheet,
-          )
-        }
-      }
-    }
-    PlayerSheetsHost(viewModel, chapters, currentChapter, decoder, playbackSpeed, onOpenSheet, onOpenPanel)
-    PlayerPanelsHost(viewModel, onOpenPanel)
-  }
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("ViewModelForwarding")
-private fun PlayerSheetsHost(
-  viewModel: PlayerViewModel,
-  chapters: ImmutableList<Segment>,
-  currentChapter: Int,
-  decoder: Decoder,
-  playbackSpeed: Float,
-  onOpenSheet: (Sheets) -> Unit,
-  onOpenPanel: (Panels) -> Unit,
-) {
+@Suppress("CyclomaticComplexMethod", "ViewModelForwarding")
+fun PlayerControls(viewModel: PlayerViewModel, onBackPress: () -> Unit, modifier: Modifier = Modifier) {
+  val spacing = MaterialTheme.spacing
   val playerPreferences = App.graph.playerPreferences
+  val audioPreferences = App.graph.audioPreferences
   val playerManager = viewModel.playerManager
-  val sheetShown by viewModel.sheetShown.collectAsState()
-  val subtitles by playerManager.tracks.subtitles.collectAsState()
-  val audioTracks by playerManager.tracks.audio.collectAsState()
-  val sleepTimerTimeRemaining by playerManager.playback.sleepTimerRemaining.collectAsState()
-  val speedPresets by playerPreferences.speedPresets.collectAsState()
-  val backgroundPlayback by playerPreferences.automaticBackgroundPlayback.collectAsState()
-  val statisticsPage by playerManager.video.statisticsPage.collectAsState()
-  val audioChannels by playerManager.audio.channels.collectAsState()
-  val pitchCorrection by playerManager.audio.pitchCorrection.collectAsState()
-  val customButtons by viewModel.customButtons.collectAsState()
+  val playback = playerManager.playback
+  val interactionSource = remember { MutableInteractionSource() }
+  val controlsShown by viewModel.controlsShown.collectAsState()
+  val areControlsLocked by viewModel.areControlsLocked.collectAsState()
+  val seekBarShown by viewModel.seekBarShown.collectAsState()
+  val pausedForCache by playback.pausedForCache.collectAsState()
+  val paused by playback.paused.collectAsState()
+  val duration by playback.duration.collectAsState()
+  val position by playback.position.collectAsState()
+  val playbackSpeed by playback.speed.collectAsState()
+  val gestureSeekAmount by viewModel.gestureSeekAmount.collectAsState()
+  val doubleTapSeekAmount by viewModel.doubleTapSeekAmount.collectAsState()
+  var seekbarDragPosition by remember { mutableStateOf<Float?>(null) }
+  val gestureSeekPosition = gestureSeekAmount?.let { (it.first + it.second).toFloat() }
+  val seekPreviewPosition = seekbarDragPosition ?: gestureSeekPosition
+  val thumbnailer = playerManager.thumbnailer
+  val thumbnailAspect by thumbnailer.aspect.collectAsState()
+  LaunchedEffect(seekPreviewPosition) { thumbnailer.request(seekPreviewPosition?.roundToInt()) }
+  var resetControls by remember { mutableStateOf(true) }
+  val currentChapter by playback.chapter.collectAsState()
+  val decoder by playerManager.video.decoder.collectAsState()
+  val playerTimeToDisappear by playerPreferences.playerTimeToDisappear.collectAsState()
+  val chapters by playback.chapters.collectAsState()
+  val aspectRatio by playerPreferences.videoAspect.collectAsState()
+  val multipleSpeedGesture by playerPreferences.holdForMultipleSpeed.collectAsState()
+  val invertDuration by playerPreferences.invertDuration.collectAsState()
+  val activity = LocalActivity.current as? PlayerActivity
+  val isInPip = activity?.isInPictureInPictureMode == true
 
-  PlayerSheets(
-    sheetShown = sheetShown,
-    subtitles = subtitles,
-    onAddSubtitle = playerManager.tracks::addSubtitle,
-    onSelectSubtitle = playerManager.tracks::selectSubtitle,
-    audioTracks = audioTracks,
-    onAddAudio = playerManager.tracks::addAudio,
-    onSelectAudio = { playerManager.tracks.toggleAudio(it.id) },
-    chapter = chapters.getOrNull(currentChapter),
-    chapters = chapters,
-    onSeekToChapter = playerManager.playback::seekToChapter,
-    decoder = decoder,
-    onUpdateDecoder = playerManager.video::setDecoder,
-    speed = playbackSpeed,
-    onSpeedChange = { playerManager.playback.setSpeed(it.toFixed(2)) },
-    onMakeDefaultSpeed = { playerManager.playback.setDefaultSpeed(it.toFixed(2)) },
-    onAddSpeedPreset = { playerPreferences.speedPresets += it.toFixed(2).toString() },
-    onRemoveSpeedPreset = { playerPreferences.speedPresets -= it.toFixed(2).toString() },
-    onResetSpeedPresets = playerPreferences.speedPresets::delete,
-    speedPresets = speedPresets.map { it.toFloat() }.sorted(),
-    onResetDefaultSpeed = playerManager.playback::resetSpeed,
-    backgroundPlayback = backgroundPlayback,
-    statisticsPage = statisticsPage,
-    audioChannels = audioChannels,
-    sleepTimerTimeRemaining = sleepTimerTimeRemaining,
-    onStartSleepTimer = playerManager.playback::startSleepTimer,
-    onBackgroundPlaybackChange = playerPreferences.automaticBackgroundPlayback::set,
-    onStatisticsPageChange = playerManager.video::setStatisticsPage,
-    onAudioChannelsChange = playerManager.audio::setChannels,
-    onCustomButtonClick = playerManager::runCustomButton,
-    onCustomButtonLongClick = { playerManager.runCustomButton(it, longPress = true) },
-    buttons = customButtons.getButtons().toImmutableList(),
-    onOpenPanel = onOpenPanel,
-    onPitchCorrectionChange = playerManager.audio::setPitchCorrection,
-    pitchCorrection = pitchCorrection,
-    onDismissRequest = { onOpenSheet(Sheets.None) },
+  var showYoutubeGearSheet by remember { mutableStateOf(false) }
+
+  // Koreografi Tenang & Tidak Terburu-Buru:
+  // 1. Garis seekbar + Dot merah bulat utuh diam (stay)
+  // 2. Durasi fade-out terlebih dahulu agar atas seekbar bersih
+  // 3. Pil merah pop-up simetris menelan dot merah
+  // 4. Pil merah menyusut kembali jadi dot merah utuh & diam (stay) -> baru semua fade-out bersamaan
+  val scope = rememberCoroutineScope()
+  var stickyTrackVisible by remember { mutableStateOf(false) }
+  var stickyDotVisible by remember { mutableStateOf(false) }
+  var isDurationHiddenForPill by remember { mutableStateOf(false) }
+  var activePillAction by remember { mutableStateOf(StickyPillAction.NONE) }
+  val pillLabelScale = remember { Animatable(0.55f) }
+  val pillLabelAlpha = remember { Animatable(0f) }
+  var pillSequenceJob by remember { mutableStateOf<Job?>(null) }
+
+  fun triggerStickyPillSequence(action: StickyPillAction) {
+    pillSequenceJob?.cancel()
+    pillSequenceJob = scope.launch {
+      // Tahap 1: Garis seekbar + dot merah utuh muncul & diam (stay) seperti pemutaran biasa
+      stickyTrackVisible = true
+      stickyDotVisible = true
+      activePillAction = StickyPillAction.NONE
+      pillLabelScale.snapTo(0.55f)
+      pillLabelAlpha.snapTo(0f)
+
+      // Tahap 2: Durasi di atas seekbar memudar hilang (fade out) terlebih dahulu
+      isDurationHiddenForPill = true
+      delay(220)
+
+      // Tahap 3: Setelah durasi hilang, pil merah pop-up mekar menelan dot merah di tengahnya
+      activePillAction = action
+      launch { pillLabelAlpha.animateTo(1f, tween(160, easing = YoutubeDecelerateEasing)) }
+      pillLabelScale.animateTo(
+        targetValue = 1.0f,
+        animationSpec = spring(
+          dampingRatio = Spring.DampingRatioMediumBouncy,
+          stiffness = Spring.StiffnessMediumLow,
+        ),
+      )
+
+      // Tahan pil merah terbaca jelas (480ms)
+      delay(480)
+
+      // Tahap 4: Pil merah menyusut kembali ke bentuk dot merah bulat utuh
+      launch { pillLabelScale.animateTo(0.65f, tween(220, easing = YoutubeAccelerateEasing)) }
+      pillLabelAlpha.animateTo(0f, tween(200, easing = YoutubeAccelerateEasing))
+      activePillAction = StickyPillAction.NONE
+
+      // Tahap 5: Dot merah bulat utuh diam (stay) seperti jalan biasa (480ms) sebelum fade out semua
+      delay(480)
+
+      // Tahap 6: Semua bagian bawah (dot + garis seekbar) fade out bersamaan
+      stickyDotVisible = false
+      stickyTrackVisible = false
+      isDurationHiddenForPill = false
+      viewModel.hideSeekBar()
+    }
+  }
+
+  LaunchedEffect(doubleTapSeekAmount) {
+    if (doubleTapSeekAmount != 0 && !areControlsLocked) {
+      triggerStickyPillSequence(
+        if (doubleTapSeekAmount < 0) StickyPillAction.REWIND_10 else StickyPillAction.FORWARD_10,
+      )
+    }
+  }
+
+  val isFastForwarding = multipleSpeedGesture > 0f && playbackSpeed >= (multipleSpeedGesture - 0.05f)
+  LaunchedEffect(isFastForwarding) {
+    if (isFastForwarding && !areControlsLocked) {
+      triggerStickyPillSequence(StickyPillAction.FAST_2X)
+    }
+  }
+
+  val onOpenSheet: (Sheets) -> Unit = {
+    viewModel.sheetShown.update { _ -> it }
+    if (it == Sheets.None) {
+      viewModel.showControls()
+    } else {
+      viewModel.hideControls()
+      viewModel.panelShown.update { Panels.None }
+    }
+  }
+  val onOpenPanel: (Panels) -> Unit = {
+    viewModel.panelShown.update { _ -> it }
+    if (it == Panels.None) {
+      viewModel.showControls()
+    } else {
+      viewModel.hideControls()
+      viewModel.sheetShown.update { Sheets.None }
+    }
+  }
+  val customButton by viewModel.primaryButton.collectAsState()
+
+  LaunchedEffect(isInPip) {
+    if (isInPip) {
+      showYoutubeGearSheet = false
+      viewModel.hideControls()
+    }
+  }
+
+  LaunchedEffect(
+    controlsShown,
+    paused,
+    seekbarDragPosition,
+    resetControls,
+    showYoutubeGearSheet,
+  ) {
+    if (controlsShown && !paused && seekbarDragPosition == null && !showYoutubeGearSheet) {
+      delay(playerTimeToDisappear.toLong().milliseconds)
+      viewModel.hideControls()
+    }
+  }
+  val transparentOverlay by animateFloatAsState(
+    if (controlsShown && !areControlsLocked && !isInPip) .75f else 0f,
+    animationSpec = playerControlsExitAnimationSpec(),
+    label = "controls_transparent_overlay",
   )
-}
 
-@Composable
-@Suppress("ViewModelForwarding")
-private fun PlayerPanelsHost(viewModel: PlayerViewModel, onOpenPanel: (Panels) -> Unit) {
-  val subtitles = viewModel.playerManager.subtitles
-  val audio = viewModel.playerManager.audio
-  val video = viewModel.playerManager.video
-  val panel by viewModel.panelShown.collectAsState()
-  var subtitleColorType by remember { mutableStateOf(SubColorType.Text) }
-  val currentSubtitleColor by subtitles.colors.getValue(subtitleColorType).collectAsState()
-  val debandSettings = video.debandSettings.mapValues { it.value.collectAsState().value }
-  val filterValues = video.filters.mapValues { it.value.collectAsState().value }
-
-  PlayerPanels(
-    panelShown = panel,
-    onDismissRequest = { onOpenPanel(Panels.None) },
-    isBold = subtitles.bold.collectAsState().value,
-    isItalic = subtitles.italic.collectAsState().value,
-    subJustify = subtitles.justification.collectAsState().value,
-    subFont = subtitles.font.collectAsState().value,
-    subFontSize = subtitles.fontSize.collectAsState().value,
-    subBorderStyle = subtitles.borderStyle.collectAsState().value,
-    subBorderSize = subtitles.borderSize.collectAsState().value,
-    subShadowOffset = subtitles.shadowOffset.collectAsState().value,
-    subColor = subtitleColorType,
-    currentSubtitleColor = currentSubtitleColor,
-    overrideAssSubs = subtitles.overrideAss.collectAsState().value,
-    subScale = subtitles.scale.collectAsState().value,
-    subPos = subtitles.position.collectAsState().value,
-    onSubBoldChange = subtitles::setBold,
-    onSubItalicChange = subtitles::setItalic,
-    onSubJustifyChange = subtitles::setJustification,
-    onSubFontChange = subtitles::setFont,
-    onSubFontSizeChange = subtitles::setFontSize,
-    onSubBorderStyleChange = subtitles::setBorderStyle,
-    onSubBorderSizeChange = subtitles::setBorderSize,
-    onSubShadowOffsetChange = subtitles::setShadowOffset,
-    onSubColorChange = { subtitles.setColor(subtitleColorType, it) },
-    onOverrideAssSubsChange = subtitles::setOverrideAss,
-    onSubScaleChange = subtitles::setScale,
-    onSubPosChange = subtitles::setPosition,
-    onSubColorTypeChange = { subtitleColorType = it },
-    onSubColorReset = { subtitles.resetColor(subtitleColorType) },
-    onSubtitleSettingsReset = subtitles::resetTypography,
-    onSubtitleMiscReset = subtitles::resetMisc,
-    subDelayMsPrimary = subtitles.delayMs.collectAsState().value,
-    subDelayMsSecondary = subtitles.secondaryDelayMs.collectAsState().value,
-    subSpeed = subtitles.speed.collectAsState().value,
-    onSubDelayPrimaryChange = subtitles::setDelay,
-    onSubDelaySecondaryChange = subtitles::setSecondaryDelay,
-    onSubSpeedChange = subtitles::setSpeed,
-    onSubDelayApply = subtitles::saveDelaysAsDefault,
-    onSubDelayReset = subtitles::resetTiming,
-    audioDelayMs = audio.delayMs.collectAsState().value,
-    onAudioDelayChange = audio::setDelay,
-    onAudioDelayApply = audio::saveDelayAsDefault,
-    onAudioDelayReset = audio::resetDelay,
-    onDebandChange = video::setDebanding,
-    onDebandReset = video::resetDebanding,
-    onDebandSettingsChange = video::setDebandSetting,
-    onVideoFilterChange = video::setFilter,
-    onFilterReset = video::resetFilters,
-    deband = video.debanding.collectAsState().value,
-    isGpuNextEnabled = video.isGpuNext.collectAsState().value,
-    filterValue = { filterValues[it] ?: 0 },
-    debandSettings = { debandSettings[it] ?: 0 },
-    modifier = Modifier,
+  GestureHandler(
+    viewModel = viewModel,
+    interactionSource = interactionSource,
   )
-}
 
-fun <T> playerControlsExitAnimationSpec(): FiniteAnimationSpec<T> = tween(
-  durationMillis = 300,
-  easing = FastOutSlowInEasing,
-)
-
-fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
-  durationMillis = 100,
-  easing = LinearOutSlowInEasing,
-)
-
-  CompositionLocalProvider(
+    CompositionLocalProvider(
     LocalRippleConfiguration provides playerRippleConfiguration,
     LocalPlayerButtonsClickEvent provides { resetControls = !resetControls },
     LocalContentColor provides Color.White,
@@ -734,6 +687,7 @@ fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
             }
           }
         }
+
                 ThumbnailPreview(
           thumbnailer = thumbnailer,
           visible = seekPreviewPosition != null && !isInPip,
@@ -1042,6 +996,7 @@ private fun RedChasingArrowsLoader(modifier: Modifier = Modifier) {
     }
   }
 }
+
 @Composable
 private fun YoutubeGearSheetRow(
   icon: ImageVector,
@@ -1492,3 +1447,6 @@ fun <T> playerControlsEnterAnimationSpec(): FiniteAnimationSpec<T> = tween(
   durationMillis = 150,
   easing = YoutubeDecelerateEasing,
 )
+
+
+  
